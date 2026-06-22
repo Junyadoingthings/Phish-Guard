@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PHISHGUARD — Email Phishing Analyzer | Junya Mazibuko</title>
+  <meta name="description" content="Professional client-side email phishing analyzer. Inspect headers, body, URLs, and attachments. Built by Junya Mazibuko." />
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
+
+  <!-- Lucide icons -->
+  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+
+  <!-- jsPDF for PDF reports -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+  <link rel="stylesheet" href="styles.css?v=2" />
+</head>
+<body>
+
+  <!-- ====== Animated backgrounds: grid + binary rain + atmospheric glow ====== -->
+  <div class="bg-grid" aria-hidden="true"></div>
+  <canvas class="bg-binary" id="bgBinary" aria-hidden="true"></canvas>
+  <div class="bg-glow" aria-hidden="true"></div>
+
+  <!-- ====== Header ====== -->
+  <header class="topbar">
+    <div class="topbar-bg" aria-hidden="true">
+      <img src="assets/shield.jpg" alt="" />
+      <div class="topbar-bg-tint"></div>
+    </div>
+    <div class="brand">
+      <div class="brand-mark">
+        <i data-lucide="shield-alert"></i>
+      </div>
+      <div class="brand-text">
+        <h1>PHISHGUARD</h1>
+        <span class="brand-sub">Email Threat Analyzer · by Junya Mazibuko</span>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <button class="ghost-btn" id="howToBtn" title="How to use">
+        <i data-lucide="help-circle"></i><span>How to use</span>
+      </button>
+      <button class="ghost-btn" id="sampleBtn" title="Load sample phishing email">
+        <i data-lucide="flask-conical"></i><span>Load Sample</span>
+      </button>
+      <button class="ghost-btn" id="resetBtn" title="Reset analyzer">
+        <i data-lucide="rotate-ccw"></i><span>Reset</span>
+      </button>
+      <button class="icon-btn theme-toggle" id="themeToggle" title="Toggle theme" aria-label="Toggle theme">
+        <i data-lucide="moon" class="moon"></i>
+        <i data-lucide="sun"  class="sun"></i>
+      </button>
+    </div>
+  </header>
+
+  <!-- ====== How-to Modal ====== -->
+  <div class="modal-backdrop hidden" id="howToModal" role="dialog" aria-modal="true">
+    <div class="modal glass">
+      <div class="modal-head">
+        <h2><i data-lucide="info"></i> How to use PHISHGUARD</h2>
+        <button class="icon-btn" id="closeHowTo" aria-label="Close"><i data-lucide="x"></i></button>
+      </div>
+      <ol class="howto-list">
+        <li><strong>Pick an input type</strong> — headers, body, .eml/.txt file, or a single URL.</li>
+        <li><strong>Paste or upload</strong> the suspicious email content.</li>
+        <li>Press <kbd>Analyze</kbd> or hit <kbd>Ctrl</kbd>+<kbd>Enter</kbd>.</li>
+        <li>Review the threat score, indicators, URL breakdown, and recommendations.</li>
+        <li>Export a PDF report or copy the plain-text summary.</li>
+      </ol>
+      <p class="muted small">All analysis runs locally in your browser. No data is sent anywhere.</p>
+      <label class="checkbox">
+        <input type="checkbox" id="dontShowHowTo" /> Don't show this again
+      </label>
+    </div>
+  </div>
+
+  <!-- ====== Main ====== -->
+  <main class="container">
+
+    <!-- ====== Hero ====== -->
+    <section class="hero">
+      <div class="hero-title">
+        <span class="chip">v1.0 · client-side</span>
+        <h2>Detect phishing emails in seconds.</h2>
+        <p class="muted">
+          Inspect SPF/DKIM/DMARC, sender mismatch, URL risk, typosquats,
+          attachments, and suspicious language — all in your browser.
+        </p>
+        <div class="hero-stats">
+          <div class="hero-stat"><strong>13</strong><span>Scoring rules</span></div>
+          <div class="hero-stat"><strong>24</strong><span>Brand typosquat checks</span></div>
+          <div class="hero-stat"><strong>100%</strong><span>Client-side</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====== Input Card ====== -->
+    <section class="card glass input-card">
+      <div class="tabs" role="tablist">
+        <button class="tab active" data-tab="headers" role="tab">
+          <i data-lucide="file-text"></i> Headers
+        </button>
+        <button class="tab" data-tab="body" role="tab">
+          <i data-lucide="mail"></i> Body
+        </button>
+        <button class="tab" data-tab="file" role="tab">
+          <i data-lucide="upload"></i> .eml / .txt
+        </button>
+        <button class="tab" data-tab="url" role="tab">
+          <i data-lucide="link"></i> URL only
+        </button>
+      </div>
+
+      <!-- Headers tab -->
+      <div class="tab-panel active" data-panel="headers">
+        <label class="field-label">Paste raw email headers</label>
+        <textarea id="headersInput" class="text-input mono" rows="10"
+          placeholder="Received: from mail.example.com (mail.example.com [203.0.113.5]) by mx.recipient.com&#10;Authentication-Results: mx.recipient.com; spf=fail; dkim=fail; dmarc=fail&#10;From: &quot;PayPal Support&quot; &lt;security@paypa1.com&gt;&#10;Reply-To: scammer@gmail.com&#10;Subject: URGENT: Your account is suspended"></textarea>
+      </div>
+
+      <!-- Body tab -->
+      <div class="tab-panel" data-panel="body">
+        <label class="field-label">Paste the email body (HTML or plain text)</label>
+        <textarea id="bodyInput" class="text-input mono" rows="10"
+          placeholder="Dear Customer, your account has been suspended. Click here to verify immediately: http://192.168.1.5/login ..."></textarea>
+      </div>
+
+      <!-- File tab -->
+      <div class="tab-panel" data-panel="file">
+        <label class="field-label">Drop a .eml or .txt file, or browse</label>
+        <div class="dropzone" id="dropzone">
+          <i data-lucide="upload-cloud"></i>
+          <p><strong>Drag & drop</strong> a .eml or .txt file here</p>
+          <p class="muted small">or</p>
+          <label class="primary-btn small" for="fileInput">
+            <i data-lucide="folder-open"></i> Browse files
+          </label>
+          <input type="file" id="fileInput" accept=".eml,.txt,message/rfc822,text/plain" hidden />
+          <p class="muted small" id="fileName"></p>
+        </div>
+      </div>
+
+      <!-- URL tab -->
+      <div class="tab-panel" data-panel="url">
+        <label class="field-label">Paste a suspicious URL</label>
+        <input type="text" id="urlInput" class="text-input mono"
+          placeholder="https://paypa1-secure.com/login" />
+        <p class="muted small">Analyzes only this URL — no headers or body required.</p>
+      </div>
+
+      <div class="input-actions">
+        <button class="primary-btn" id="analyzeBtn">
+          <i data-lucide="scan-search"></i> Analyze Email
+          <span class="kbd-hint">Ctrl+Enter</span>
+        </button>
+        <button class="ghost-btn" id="clearInputBtn">
+          <i data-lucide="eraser"></i> Clear Input
+        </button>
+      </div>
+
+      <!-- Scanning loader -->
+      <div class="scanner hidden" id="scanner">
+        <div class="scan-bar"></div>
+        <p><i data-lucide="radar"></i> Running deep packet inspection…</p>
+      </div>
+    </section>
+
+    <!-- ====== Results ====== -->
+    <section id="results" class="results hidden">
+
+      <!-- Score overview -->
+      <article class="card glass section" id="sec-score">
+        <header class="section-head">
+          <h3><i data-lucide="gauge"></i> Threat Score Overview</h3>
+          <div class="section-actions">
+            <button class="ghost-btn small" id="copyReportBtn"><i data-lucide="copy"></i> Copy Report</button>
+            <button class="ghost-btn small" id="downloadPdfBtn"><i data-lucide="file-down"></i> Download PDF</button>
+          </div>
+        </header>
+
+        <div class="score-grid">
+          <div class="score-dial-wrap">
+            <svg viewBox="0 0 200 200" class="score-dial" aria-hidden="true">
+              <circle cx="100" cy="100" r="86" class="dial-track"></circle>
+              <circle cx="100" cy="100" r="86" class="dial-fill" id="dialFill"></circle>
+              <text x="100" y="100" class="dial-score" id="dialScore">0</text>
+              <text x="100" y="125" class="dial-out-of">/ 100</text>
+            </svg>
+          </div>
+          <div class="score-meta">
+            <div class="level-badge" id="levelBadge">—</div>
+            <p class="summary-line" id="summaryLine">No analysis yet.</p>
+            <ul class="counts">
+              <li><span class="dot dot-red"></span><span id="countCritical">0</span> Critical</li>
+              <li><span class="dot dot-amber"></span><span id="countWarn">0</span> Warnings</li>
+              <li><span class="dot dot-green"></span><span id="countOk">0</span> Passes</li>
+            </ul>
+          </div>
+        </div>
+      </article>
+
+      <!-- Header analysis -->
+      <article class="card glass section collapsible open" id="sec-headers">
+        <header class="section-head collapse-toggle">
+          <h3><i data-lucide="file-text"></i> Header Analysis</h3>
+          <i data-lucide="chevron-down" class="chevron"></i>
+        </header>
+        <div class="section-body">
+          <div class="auth-badges">
+            <div class="auth-badge" id="spfBadge"><span class="auth-name">SPF</span><span class="auth-state">—</span></div>
+            <div class="auth-badge" id="dkimBadge"><span class="auth-name">DKIM</span><span class="auth-state">—</span></div>
+            <div class="auth-badge" id="dmarcBadge"><span class="auth-name">DMARC</span><span class="auth-state">—</span></div>
+          </div>
+
+          <div class="mismatch-list" id="mismatchList"></div>
+
+          <h4 class="sub-head"><i data-lucide="server"></i> Originating IP addresses</h4>
+          <ul class="ip-list" id="ipList"><li class="muted">—</li></ul>
+
+          <h4 class="sub-head"><i data-lucide="table"></i> Parsed Headers</h4>
+          <div class="table-wrap">
+            <table class="data-table" id="headerTable">
+              <thead><tr><th>Field</th><th>Value</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </article>
+
+      <!-- Suspicious indicators -->
+      <article class="card glass section collapsible open" id="sec-indicators">
+        <header class="section-head collapse-toggle">
+          <h3><i data-lucide="alert-triangle"></i> Suspicious Indicators</h3>
+          <i data-lucide="chevron-down" class="chevron"></i>
+        </header>
+        <div class="section-body">
+          <ul class="indicator-list" id="indicatorList">
+            <li class="muted">No indicators yet.</li>
+          </ul>
+        </div>
+      </article>
+
+      <!-- URL analysis -->
+      <article class="card glass section collapsible open" id="sec-urls">
+        <header class="section-head collapse-toggle">
+          <h3><i data-lucide="link-2"></i> URL / Link Analysis</h3>
+          <i data-lucide="chevron-down" class="chevron"></i>
+        </header>
+        <div class="section-body">
+          <div class="table-wrap">
+            <table class="data-table" id="urlTable">
+              <thead>
+                <tr>
+                  <th>URL</th><th>Domain</th><th>Type</th><th>Risk</th><th>VirusTotal</th>
+                </tr>
+              </thead>
+              <tbody><tr><td colspan="5" class="muted">No URLs found.</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </article>
+
+      <!-- Attachments -->
+      <article class="card glass section collapsible" id="sec-attachments">
+        <header class="section-head collapse-toggle">
+          <h3><i data-lucide="paperclip"></i> Attachments</h3>
+          <i data-lucide="chevron-down" class="chevron"></i>
+        </header>
+        <div class="section-body">
+          <ul class="attachment-list" id="attachmentList">
+            <li class="muted">No attachments found.</li>
+          </ul>
+        </div>
+      </article>
+
+      <!-- Body preview -->
+      <article class="card glass section collapsible" id="sec-body">
+        <header class="section-head collapse-toggle">
+          <h3><i data-lucide="mail"></i> Body Preview</h3>
+          <i data-lucide="chevron-down" class="chevron"></i>
+        </header>
+        <div class="section-body">
+          <div class="view-toggle">
+            <button class="pill active" data-view="highlighted">Highlighted</button>
+            <button class="pill" data-view="raw">Raw</button>
+          </div>
+          <div class="body-preview" id="bodyPreview"><p class="muted">No body content.</p></div>
+        </div>
+      </article>
+
+      <!-- Score breakdown -->
+      <article class="card glass section collapsible" id="sec-breakdown">
+        <header class="section-head collapse-toggle">
+          <h3><i data-lucide="list-checks"></i> Score Breakdown</h3>
+          <i data-lucide="chevron-down" class="chevron"></i>
+        </header>
+        <div class="section-body">
+          <div class="table-wrap">
+            <table class="data-table" id="breakdownTable">
+              <thead><tr><th>Rule</th><th>Severity</th><th>Points</th></tr></thead>
+              <tbody><tr><td colspan="3" class="muted">No rules triggered.</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </article>
+
+      <!-- Recommendations -->
+      <article class="card glass section collapsible open" id="sec-recs">
+        <header class="section-head collapse-toggle">
+          <h3><i data-lucide="shield-check"></i> Recommendations</h3>
+          <i data-lucide="chevron-down" class="chevron"></i>
+        </header>
+        <div class="section-body">
+          <ul class="rec-list" id="recList">
+            <li class="muted">No recommendations yet.</li>
+          </ul>
+        </div>
+      </article>
+    </section>
+
+    <!-- ====== Analysis History ====== -->
+    <section class="card glass section" id="sec-history">
+      <header class="section-head">
+        <h3><i data-lucide="history"></i> Analysis History</h3>
+        <div class="section-actions">
+          <button class="ghost-btn small" id="clearHistoryBtn">
+            <i data-lucide="trash-2"></i> Clear
+          </button>
+        </div>
+      </header>
+      <ul class="history-list" id="historyList">
+        <li class="muted">No saved analyses yet.</li>
+      </ul>
+    </section>
+
+  </main>
+
+  <!-- ====== Footer ====== -->
+  <footer class="footer">
+    <div class="footer-bg" aria-hidden="true">
+      <img src="assets/robot.jpg" alt="" />
+      <img src="assets/camera.jpg" alt="" class="footer-bg-right" />
+      <div class="footer-bg-tint"></div>
+    </div>
+    <div class="footer-content">
+      <p>Built by <strong>Junya Mazibuko</strong> · Cybersecurity Portfolio Project</p>
+      <p class="small">All analysis runs locally. PHISHGUARD never sends your email anywhere.</p>
+    </div>
+  </footer>
+
+  <!-- ====== Toast ====== -->
+  <div class="toast-host" id="toastHost" aria-live="polite"></div>
+
+  <script src="app.js?v=2"></script>
+</body>
+</html>
